@@ -104,7 +104,7 @@
                 android:layout_width="560dp"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:text="No built-in content sources. Install any Stremio addon manifest URL (HTTP/Debrid recommended for 1 GB RAM boxes), or play a direct HTTP / local file URL right away."
+                android:text="No built-in content sources. Sync your Stremio account or install addon manifest URLs. Plays HTTP, HLS, local files, and direct P2P torrents inside the built-in player."
                 android:textColor="@color/text_secondary"
                 android:textSize="14sp"
                 android:layout_marginBottom="22dp" />

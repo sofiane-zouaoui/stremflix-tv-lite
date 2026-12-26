@@ -86,6 +86,8 @@ class PlayerActivity : AppCompatActivity() {
         const val EXTRA_SUBTITLES = "extra_subtitles"
         const val EXTRA_HEADERS = "extra_headers"
         const val EXTRA_BINGE_GROUP = "extra_binge_group"
+        const val EXTRA_MAGNET = "extra_magnet"
+        const val EXTRA_FILE_IDX = "extra_file_idx"
 
         private const val OVERLAY_TIMEOUT_MS = 3500L
         private const val PROGRESS_SAVE_INTERVAL_MS = 10_000L
@@ -104,7 +106,9 @@ class PlayerActivity : AppCompatActivity() {
             startMs: Long = 0L,
             subtitles: ArrayList<SubtitleItem> = arrayListOf(),
             headers: HashMap<String, String> = hashMapOf(),
-            bingeGroup: String? = null
+            bingeGroup: String? = null,
+            magnetUri: String? = null,
+            fileIdx: Int? = null
         ) {
             val intent = Intent(context, PlayerActivity::class.java).apply {
                 putExtra(EXTRA_URL, url)
@@ -120,13 +124,17 @@ class PlayerActivity : AppCompatActivity() {
                 putExtra(EXTRA_SUBTITLES, subtitles)
                 putExtra(EXTRA_HEADERS, headers)
                 putExtra(EXTRA_BINGE_GROUP, bingeGroup)
+                putExtra(EXTRA_MAGNET, magnetUri)
+                if (fileIdx != null) putExtra(EXTRA_FILE_IDX, fileIdx)
             }
             context.startActivity(intent)
         }
     }
 
     private lateinit var surfaceView: SurfaceView
+    private lateinit var loadingBox: View
     private lateinit var loadingSpinner: ProgressBar
+    private lateinit var p2pStatusView: TextView
     private lateinit var subtitleText: TextView
     private lateinit var statsHud: TextView
     private lateinit var overlayRoot: View
@@ -152,6 +160,10 @@ class PlayerActivity : AppCompatActivity() {
 
     // Intent payload
     private var streamUrl = ""
+    private var magnetUri = ""
+    private var preferredFileIdx: Int? = null
+    private var isTorrentMode = false
+    private var savedOriginUrl = ""
     private var titleText = ""
     private var metaSubtitle = ""
     private var mediaId = ""
@@ -184,6 +196,19 @@ class PlayerActivity : AppCompatActivity() {
     private var lastKnownDurMs = 0L
 
     private val hideOverlayRunnable = Runnable { hideOverlay() }
+    private val p2pPollRunnable = object : Runnable {
+        override fun run() {
+            if (!isTorrentMode || player != null) return
+            val st = TorrentEngine.getStats()
+            p2pStatusView.visibility = View.VISIBLE
+            p2pStatusView.text = if (st.peers > 0 || st.downloadRateBps > 0) {
+                "P2P ${st.state}  •  ${st.peers} peers (${st.seeds} seeds)  •  ${TorrentEngine.formatRate(st.downloadRateBps)}"
+            } else {
+                st.state
+            }
+            mainHandler.postDelayed(this, 600L)
+        }
+    }
     private val uiTickRunnable = object : Runnable {
         override fun run() {
             val p = player ?: return
@@ -227,13 +252,20 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        initPlayer()
+        if (isTorrentMode) {
+            startTorrentAndPlay()
+        } else {
+            initPlayer()
+        }
     }
 
     override fun onStop() {
         super.onStop()
         saveProgressSync()
         releasePlayer()
+        if (isTorrentMode) {
+            bgScope.launch { TorrentEngine.stop(autoDelete = StremflixApp.prefs.torrentAutoDelete) }
+        }
         displayModeHelper.restore()
     }
 
@@ -241,12 +273,22 @@ class PlayerActivity : AppCompatActivity() {
         super.onDestroy()
         mainHandler.removeCallbacksAndMessages(null)
         bgScope.cancel()
+        if (isTorrentMode) {
+            Thread { TorrentEngine.stop(autoDelete = StremflixApp.prefs.torrentAutoDelete) }.start()
+        }
         StremflixApp.imageLoader.resume()
     }
 
     @Suppress("UNCHECKED_CAST")
     private fun readIntentExtras() {
         streamUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
+        magnetUri = intent.getStringExtra(EXTRA_MAGNET).orEmpty()
+        if (magnetUri.isBlank() && streamUrl.startsWith("magnet:", ignoreCase = true)) {
+            magnetUri = streamUrl
+        }
+        isTorrentMode = magnetUri.isNotBlank()
+        savedOriginUrl = if (isTorrentMode) magnetUri else streamUrl
+        preferredFileIdx = if (intent.hasExtra(EXTRA_FILE_IDX)) intent.getIntExtra(EXTRA_FILE_IDX, -1).takeIf { it >= 0 } else null
         titleText = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Video" }
         metaSubtitle = intent.getStringExtra(EXTRA_SUBTITLE).orEmpty()
         mediaId = intent.getStringExtra(EXTRA_MEDIA_ID).orEmpty()
@@ -263,7 +305,9 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun bindViews() {
         surfaceView = findViewById(R.id.player_surface)
+        loadingBox = findViewById(R.id.player_loading_box)
         loadingSpinner = findViewById(R.id.player_loading)
+        p2pStatusView = findViewById(R.id.player_p2p_status)
         subtitleText = findViewById(R.id.player_subtitle_text)
         statsHud = findViewById(R.id.player_stats_hud)
         overlayRoot = findViewById(R.id.player_overlay)
@@ -373,6 +417,45 @@ class PlayerActivity : AppCompatActivity() {
         // Clicking the video surface toggles overlay (useful for air-mouse / touch)
         findViewById<View>(R.id.player_root).setOnClickListener {
             if (overlayVisible) hideOverlay() else showOverlay(focusPlay = true)
+        }
+    }
+
+    private fun startTorrentAndPlay() {
+        loadingBox.visibility = View.VISIBLE
+        p2pStatusView.visibility = View.VISIBLE
+        p2pStatusView.text = "Starting embedded P2P engine…"
+        mainHandler.removeCallbacks(p2pPollRunnable)
+        mainHandler.post(p2pPollRunnable)
+
+        val prefs = StremflixApp.prefs
+        bgScope.launch {
+            val result = runCatching {
+                TorrentEngine.startStream(
+                    context = applicationContext,
+                    magnetUri = magnetUri,
+                    preferredFileIdx = preferredFileIdx,
+                    profile = prefs.torrentProfile,
+                    autoDeletePrev = prefs.torrentAutoDelete
+                )
+            }
+            mainHandler.post {
+                mainHandler.removeCallbacks(p2pPollRunnable)
+                if (isFinishing || isDestroyed) return@post
+                result.onSuccess { ready ->
+                    streamUrl = ready.localUrl
+                    p2pStatusView.visibility = View.GONE
+                    initPlayer()
+                }.onFailure { err ->
+                    loadingBox.visibility = View.GONE
+                    p2pStatusView.visibility = View.GONE
+                    AlertDialog.Builder(this@PlayerActivity)
+                        .setTitle("P2P Stream Error")
+                        .setMessage(err.message ?: "Could not start torrent stream.")
+                        .setPositiveButton("Close") { _, _ -> finish() }
+                        .setCancelable(false)
+                        .show()
+                }
+            }
         }
     }
 
@@ -487,6 +570,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun releasePlayer() {
         mainHandler.removeCallbacks(uiTickRunnable)
         mainHandler.removeCallbacks(hideOverlayRunnable)
+        mainHandler.removeCallbacks(p2pPollRunnable)
         player?.let { p ->
             lastKnownPosMs = p.currentPosition
             lastKnownDurMs = p.duration
@@ -501,8 +585,9 @@ class PlayerActivity : AppCompatActivity() {
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
-            loadingSpinner.visibility =
+            loadingBox.visibility =
                 if (state == Player.STATE_BUFFERING || state == Player.STATE_IDLE) View.VISIBLE else View.GONE
+            if (state != Player.STATE_BUFFERING) p2pStatusView.visibility = View.GONE
             updatePlayPauseLabel()
             if (state == Player.STATE_ENDED) {
                 saveProgressAsync(lastKnownDurMs, lastKnownDurMs)
@@ -540,7 +625,7 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            loadingSpinner.visibility = View.GONE
+            loadingBox.visibility = View.GONE
             val msg = buildString {
                 append(error.errorCodeName)
                 error.cause?.message?.let { append("\n").append(it) }
@@ -662,6 +747,11 @@ class PlayerActivity : AppCompatActivity() {
             appendLine("$hwTag  •  $codecShort  •  ${lastVideoWidth}x${lastVideoHeight} @ $fpsTxt")
             appendLine("Decoder: $activeDecoderName")
             appendLine("Display: $hzTxt  •  Dropped: $droppedFramesTotal  •  Buf: ${"%.1f".format(bufSec)}s")
+            if (isTorrentMode) {
+                val ts = TorrentEngine.getStats()
+                val pct = "%.1f%%".format(ts.progress * 100f)
+                appendLine("P2P: ${ts.peers} peers (${ts.seeds} seeds)  •  DL ${TorrentEngine.formatRate(ts.downloadRateBps)}  •  $pct")
+            }
             append("App Heap: ${appMb} MB  •  Free RAM: ${freeMb} MB")
         }
         statsHud.setTextColor(if (isActiveDecoderHw) Color.parseColor("#E6F4EA") else Color.parseColor("#FFAB91"))
@@ -866,7 +956,7 @@ class PlayerActivity : AppCompatActivity() {
             videoId = videoId,
             season = seasonNum,
             episode = episodeNum,
-            streamUrl = streamUrl,
+            streamUrl = savedOriginUrl,
             streamTitle = metaSubtitle,
             positionMs = posMs,
             durationMs = durMs.coerceAtLeast(0L),
@@ -892,7 +982,7 @@ class PlayerActivity : AppCompatActivity() {
                     videoId = videoId,
                     season = seasonNum,
                     episode = episodeNum,
-                    streamUrl = streamUrl,
+                    streamUrl = savedOriginUrl,
                     streamTitle = metaSubtitle,
                     positionMs = pos,
                     durationMs = dur.coerceAtLeast(0L),

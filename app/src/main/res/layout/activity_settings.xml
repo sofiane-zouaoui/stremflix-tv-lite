@@ -59,6 +59,8 @@
         <TextView android:id="@+id/setting_codec_pref" style="@style/TvSettingRow" />
         <TextView android:id="@+id/setting_decoder_mode" style="@style/TvSettingRow" />
         <TextView android:id="@+id/setting_tunneling" style="@style/TvSettingRow" />
+        <TextView android:id="@+id/setting_torrent_profile" style="@style/TvSettingRow" />
+        <TextView android:id="@+id/setting_torrent_autodelete" style="@style/TvSettingRow" />
         <TextView android:id="@+id/setting_skip" style="@style/TvSettingRow" />
         <TextView android:id="@+id/setting_stats_default" style="@style/TvSettingRow" />
         <TextView android:id="@+id/setting_clear_cache" style="@style/TvSettingRow" />

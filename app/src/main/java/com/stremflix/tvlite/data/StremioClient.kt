@@ -270,6 +270,12 @@ class StremioClient(private val userAgentProvider: () -> String) {
                 }
             }
             val subs = s.optJSONArray("subtitles")?.let { parseSubtitles(it) } ?: emptyList()
+            val sources = mutableListOf<String>()
+            s.optJSONArray("sources")?.let { srcArr ->
+                for (j in 0 until srcArr.length()) {
+                    srcArr.optString(j).takeIf { it.isNotBlank() }?.let(sources::add)
+                }
+            }
 
             out.add(
                 StreamItem(
@@ -280,6 +286,7 @@ class StremioClient(private val userAgentProvider: () -> String) {
                     externalUrl = ext,
                     infoHash = infoHash,
                     fileIdx = if (s.has("fileIdx")) s.optInt("fileIdx") else null,
+                    sources = sources,
                     bingeGroup = binge,
                     subtitles = subs,
                     headers = headers

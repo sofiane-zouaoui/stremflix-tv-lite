@@ -63,6 +63,7 @@ data class StreamItem(
     val externalUrl: String? = null,
     val infoHash: String? = null,
     val fileIdx: Int? = null,
+    val sources: List<String> = emptyList(),
     val bingeGroup: String? = null,
     val subtitles: List<SubtitleItem> = emptyList(),
     val headers: Map<String, String> = emptyMap(),

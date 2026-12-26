@@ -138,6 +138,43 @@ class ProgressCardAdapter(
     }
 }
 
+data class SeasonOption(
+    val seasonNumber: Int,
+    val label: String,
+    val count: Int
+)
+
+class SeasonAdapter(
+    private val items: List<SeasonOption>,
+    private val onClick: (SeasonOption) -> Unit
+) : RecyclerView.Adapter<SeasonAdapter.VH>() {
+
+    private var selectedSeason: Int = items.firstOrNull()?.seasonNumber ?: 1
+
+    fun setSelected(seasonNumber: Int) {
+        selectedSeason = seasonNumber
+        notifyDataSetChanged()
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+        val v = LayoutInflater.from(parent.context).inflate(R.layout.item_season, parent, false)
+        return VH(v)
+    }
+
+    override fun getItemCount(): Int = items.size
+
+    override fun onBindViewHolder(holder: VH, position: Int) {
+        val s = items[position]
+        holder.chip.text = "${s.label} (${s.count})"
+        holder.chip.isSelected = s.seasonNumber == selectedSeason
+        holder.chip.setOnClickListener { onClick(s) }
+    }
+
+    class VH(v: View) : RecyclerView.ViewHolder(v) {
+        val chip: TextView = v.findViewById(R.id.season_chip_text)
+    }
+}
+
 class EpisodeAdapter(
     private val items: List<Episode>,
     private val onClick: (Episode) -> Unit
@@ -159,7 +196,7 @@ class EpisodeAdapter(
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val ep = items[position]
-        holder.code.text = "S${ep.season}E${ep.episode}"
+        holder.code.text = "E${ep.episode}"
         holder.title.text = ep.title
         holder.itemView.isSelected = ep.id == selectedId
         holder.itemView.setOnClickListener { onClick(ep) }

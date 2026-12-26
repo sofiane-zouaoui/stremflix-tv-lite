@@ -48,12 +48,35 @@
         android:textSize="12sp"
         android:visibility="gone" />
 
-    <ProgressBar
-        android:id="@+id/player_loading"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
+    <LinearLayout
+        android:id="@+id/player_loading_box"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:visibility="visible" />
+        android:gravity="center"
+        android:orientation="vertical"
+        android:visibility="visible">
+
+        <ProgressBar
+            android:id="@+id/player_loading"
+            android:layout_width="44dp"
+            android:layout_height="44dp" />
+
+        <TextView
+            android:id="@+id/player_p2p_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_hud"
+            android:fontFamily="monospace"
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp"
+            android:textColor="@color/ok_green"
+            android:textSize="12sp"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <!-- Overlay hidden with View.GONE during playback (0 GPU overdraw!) -->
     <RelativeLayout

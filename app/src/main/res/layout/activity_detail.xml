@@ -72,21 +72,39 @@
             android:layout_marginBottom="12dp" />
 
         <TextView
+            android:id="@+id/detail_seasons_header"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Seasons"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="5dp"
+            android:visibility="gone" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/detail_seasons_recycler"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/detail_episodes_header"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Episodes"
             android:textColor="@color/text_primary"
-            android:textSize="15sp"
+            android:textSize="14sp"
             android:textStyle="bold"
-            android:layout_marginBottom="6dp"
+            android:layout_marginBottom="5dp"
             android:visibility="gone" />
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/detail_episodes_recycler"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
+            android:layout_marginBottom="10dp"
             android:visibility="gone" />
 
         <LinearLayout

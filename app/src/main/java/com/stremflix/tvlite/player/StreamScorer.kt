@@ -42,9 +42,9 @@ object StreamScorer {
         var smooth = true
 
         if (isTorrent) {
-            score -= 500
-            tags.add("TORRENT")
-            smooth = false
+            // Direct in-app P2P works cleanly; slightly prefer HTTP when identical quality exists
+            score -= 20
+            tags.add("P2P")
         } else if (stream.externalUrl != null && stream.url.isNullOrBlank()) {
             score -= 600
             tags.add("EXTERNAL")

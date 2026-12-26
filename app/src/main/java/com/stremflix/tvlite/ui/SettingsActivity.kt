@@ -12,6 +12,7 @@ import com.stremflix.tvlite.data.BufferPreset
 import com.stremflix.tvlite.data.CodecPref
 import com.stremflix.tvlite.data.DecoderMode
 import com.stremflix.tvlite.data.FrameRateMode
+import com.stremflix.tvlite.data.TorrentProfile
 import com.stremflix.tvlite.player.CodecInspector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +33,8 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var rowCodecPref: TextView
     private lateinit var rowDecoderMode: TextView
     private lateinit var rowTunneling: TextView
+    private lateinit var rowTorrentProfile: TextView
+    private lateinit var rowTorrentAutoDelete: TextView
     private lateinit var rowSkip: TextView
     private lateinit var rowStats: TextView
     private lateinit var rowCache: TextView
@@ -49,6 +52,8 @@ class SettingsActivity : AppCompatActivity() {
         rowCodecPref = findViewById(R.id.setting_codec_pref)
         rowDecoderMode = findViewById(R.id.setting_decoder_mode)
         rowTunneling = findViewById(R.id.setting_tunneling)
+        rowTorrentProfile = findViewById(R.id.setting_torrent_profile)
+        rowTorrentAutoDelete = findViewById(R.id.setting_torrent_autodelete)
         rowSkip = findViewById(R.id.setting_skip)
         rowStats = findViewById(R.id.setting_stats_default)
         rowCache = findViewById(R.id.setting_clear_cache)
@@ -139,6 +144,26 @@ class SettingsActivity : AppCompatActivity() {
             refresh()
         }
 
+        rowTorrentProfile.setOnClickListener {
+            val values = TorrentProfile.values()
+            AlertDialog.Builder(this)
+                .setTitle("Built-In P2P Peer Limit")
+                .setSingleChoiceItems(
+                    values.map { it.label }.toTypedArray(),
+                    values.indexOf(prefs.torrentProfile)
+                ) { d, idx ->
+                    prefs.torrentProfile = values[idx]
+                    refresh()
+                    d.dismiss()
+                }
+                .show()
+        }
+
+        rowTorrentAutoDelete.setOnClickListener {
+            prefs.torrentAutoDelete = !prefs.torrentAutoDelete
+            refresh()
+        }
+
         rowSkip.setOnClickListener {
             val steps = intArrayOf(10, 15, 30)
             val idx = steps.indexOf(prefs.skipSeconds).coerceAtLeast(0)
@@ -164,6 +189,7 @@ class SettingsActivity : AppCompatActivity() {
         val info = buildString {
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}  •  Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("GPU Profile: Mali-G31 MP1 Tuned (Opaque Overlay • 0 Overdraw • No Shadows • 8 MB RGB_565)")
+            appendLine("P2P Engine: Built-in libtorrent4j (${prefs.torrentProfile.maxPeers} peers max • Upload cap ${prefs.torrentProfile.uploadLimitBps / 1024} KB/s)")
             appendLine("Memory: ${UiHelpers.ramSummary(this@SettingsActivity)}")
             report.summaryLines().forEach { appendLine(it) }
         }
@@ -183,6 +209,8 @@ class SettingsActivity : AppCompatActivity() {
         rowCodecPref.text = "Preferred Codec Sorting:  ${prefs.codecPref.label}"
         rowDecoderMode.text = "Decoder Mode:  ${prefs.decoderMode.label}"
         rowTunneling.text = "Hardware Tunneling (Experimental):  ${if (prefs.tunnelingEnabled) "ON" else "OFF"}"
+        rowTorrentProfile.text = "P2P Torrent Profile:  ${prefs.torrentProfile.label}"
+        rowTorrentAutoDelete.text = "Auto-Delete Torrent Cache on Exit:  ${if (prefs.torrentAutoDelete) "ON (Protects eMMC)" else "OFF"}"
         rowSkip.text = "D-Pad Seek Step:  ${prefs.skipSeconds} seconds"
         rowStats.text = "Show Live Codec/RAM HUD by Default:  ${if (prefs.showStatsByDefault) "ON" else "OFF"}"
         rowCache.text = "Clear Poster Cache  (${StremflixApp.imageLoader.cacheSizeKb()} KB used)"

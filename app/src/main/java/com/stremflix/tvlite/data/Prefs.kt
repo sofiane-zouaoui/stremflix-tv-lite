@@ -90,6 +90,16 @@ class Prefs(context: Context) {
         get() = sp.getLong("last_sync_at", 0L)
         set(value) = sp.edit().putLong("last_sync_at", value).apply()
 
+    var torrentProfile: TorrentProfile
+        get() = runCatching {
+            TorrentProfile.valueOf(sp.getString("torrent_profile", TorrentProfile.SOFT.name)!!)
+        }.getOrDefault(TorrentProfile.SOFT)
+        set(value) = sp.edit().putString("torrent_profile", value.name).apply()
+
+    var torrentAutoDelete: Boolean
+        get() = sp.getBoolean("torrent_auto_delete", true)
+        set(value) = sp.edit().putBoolean("torrent_auto_delete", value).apply()
+
     fun clearStremioSession() {
         sp.edit()
             .remove("stremio_auth_key")
@@ -97,4 +107,10 @@ class Prefs(context: Context) {
             .remove("last_sync_at")
             .apply()
     }
+}
+
+enum class TorrentProfile(val label: String, val maxPeers: Int, val uploadLimitBps: Int) {
+    SOFT("Soft 35 peers (1 GB RAM Recommended)", 35, 50 * 1024),
+    BALANCED("Balanced 60 peers", 60, 128 * 1024),
+    FAST("Fast 100 peers (Higher RAM/CPU)", 100, 256 * 1024)
 }

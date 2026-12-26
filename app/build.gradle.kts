@@ -11,11 +11,16 @@ android {
         applicationId = "com.stremflix.tvlite"
         minSdk = 23
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         // Optimize resource footprint for low-RAM TV devices
         resourceConfigurations += listOf("en")
+
+        // Cortex-A55 TV boxes run either 32-bit (armeabi-v7a) or 64-bit (arm64-v8a) Android
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
     }
 
     buildTypes {
@@ -58,6 +63,7 @@ android {
 
 dependencies {
     val media3Version = "1.5.1"
+    val libtorrent4jVersion = "2.1.0-39"
 
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
@@ -74,4 +80,9 @@ dependencies {
     implementation("androidx.media3:media3-common:$media3Version")
     implementation("androidx.media3:media3-datasource:$media3Version")
     implementation("androidx.media3:media3-datasource-okhttp:$media3Version")
+
+    // Embedded P2P BitTorrent engine (ARMv7 + ARM64 for Cortex-A55 TV boxes)
+    implementation("org.libtorrent4j:libtorrent4j:$libtorrent4jVersion")
+    implementation("org.libtorrent4j:libtorrent4j-android-arm:$libtorrent4jVersion")
+    implementation("org.libtorrent4j:libtorrent4j-android-arm64:$libtorrent4jVersion")
 }

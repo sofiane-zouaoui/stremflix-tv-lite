@@ -10,7 +10,7 @@
         android:layout_width="match_parent"
         android:layout_height="44dp"
         android:background="@drawable/bg_input"
-        android:hint="https://.../video.mp4 or .m3u8 or /sdcard/movie.mkv"
+        android:hint="https://.../video.mp4, .m3u8, magnet:?xt=..., or /sdcard/movie.mkv"
         android:inputType="textUri"
         android:paddingLeft="12dp"
         android:paddingRight="12dp"

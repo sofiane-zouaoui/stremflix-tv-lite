@@ -22,6 +22,7 @@ import com.stremflix.tvlite.model.SubtitleItem
 import com.stremflix.tvlite.player.CodecInspector
 import com.stremflix.tvlite.player.PlayerActivity
 import com.stremflix.tvlite.player.StreamScorer
+import com.stremflix.tvlite.player.TorrentEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,12 +50,15 @@ class DetailActivity : AppCompatActivity() {
     private lateinit var tvDesc: TextView
     private lateinit var btnResume: TextView
     private lateinit var btnLibrary: TextView
+    private lateinit var tvSeasonsHeader: TextView
+    private lateinit var rvSeasons: RecyclerView
     private lateinit var tvEpisodesHeader: TextView
     private lateinit var rvEpisodes: RecyclerView
     private lateinit var tvStreamsHeader: TextView
     private lateinit var rvStreams: RecyclerView
     private lateinit var progress: ProgressBar
 
+    private var episodesBySeason: Map<Int, List<Episode>> = emptyMap()
     private var selectedVideoId: String = ""
     private var selectedSeason: Int = 0
     private var selectedEpisode: Int = 0
@@ -91,14 +95,20 @@ class DetailActivity : AppCompatActivity() {
         tvDesc = findViewById(R.id.detail_desc)
         btnResume = findViewById(R.id.btn_detail_resume)
         btnLibrary = findViewById(R.id.btn_detail_library)
+        tvSeasonsHeader = findViewById(R.id.detail_seasons_header)
+        rvSeasons = findViewById(R.id.detail_seasons_recycler)
         tvEpisodesHeader = findViewById(R.id.detail_episodes_header)
         rvEpisodes = findViewById(R.id.detail_episodes_recycler)
         tvStreamsHeader = findViewById(R.id.detail_streams_header)
         rvStreams = findViewById(R.id.detail_streams_recycler)
         progress = findViewById(R.id.detail_progress)
 
+        rvSeasons.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
+        rvSeasons.itemAnimator = null
+        rvSeasons.setItemViewCacheSize(6)
         rvEpisodes.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
         rvEpisodes.itemAnimator = null
+        rvEpisodes.setItemViewCacheSize(6)
         rvStreams.layoutManager = LinearLayoutManager(this)
         rvStreams.itemAnimator = null
 
@@ -125,7 +135,7 @@ class DetailActivity : AppCompatActivity() {
             m.genres.take(3).joinToString(", ").takeIf { it.isNotBlank() }
         ).joinToString("  •  ")
         tvDesc.text = m.description ?: "No description available."
-        StremflixApp.imageLoader.load(m.poster, ivPoster, 280, 420)
+        StremflixApp.imageLoader.load(m.poster, ivPoster, 240, 360)
 
         val saved = StremflixApp.db.getProgress(m.id)
         if (saved != null && saved.streamUrl.isNotBlank()) {
@@ -153,26 +163,64 @@ class DetailActivity : AppCompatActivity() {
         }
 
         if (m.episodes.isNotEmpty()) {
+            // Group into Season 1, Season 2, ... (put Specials / Season 0 last)
+            val sortedSeasons = m.episodes
+                .groupBy { it.season }
+                .entries
+                .sortedWith(compareBy({ if (it.key == 0) Int.MAX_VALUE else it.key }))
+            episodesBySeason = linkedMapOf<Int, List<Episode>>().apply {
+                for (entry in sortedSeasons) put(entry.key, entry.value.sortedBy { it.episode })
+            }
+
+            val options = episodesBySeason.map { (num, eps) ->
+                val label = if (num == 0) "Specials" else "Season $num"
+                SeasonOption(seasonNumber = num, label = label, count = eps.size)
+            }
+
+            tvSeasonsHeader.visibility = View.VISIBLE
+            rvSeasons.visibility = View.VISIBLE
             tvEpisodesHeader.visibility = View.VISIBLE
             rvEpisodes.visibility = View.VISIBLE
-            val adapter = EpisodeAdapter(m.episodes) { ep ->
-                selectEpisode(ep)
+
+            val savedEp = saved?.let { wp -> m.episodes.firstOrNull { it.id == wp.videoId } }
+            val defaultSeason = savedEp?.season ?: options.first().seasonNumber
+            val defaultEp = savedEp ?: episodesBySeason[defaultSeason]?.firstOrNull()
+
+            val seasonAdapter = SeasonAdapter(options) { opt ->
+                selectSeason(opt.seasonNumber, preferredEpisode = null)
             }
-            rvEpisodes.adapter = adapter
-            val defaultEp = saved?.let { wp -> m.episodes.firstOrNull { it.id == wp.videoId } } ?: m.episodes.first()
-            adapter.setSelected(defaultEp.id)
-            selectEpisode(defaultEp)
+            rvSeasons.adapter = seasonAdapter
+            selectSeason(defaultSeason, preferredEpisode = defaultEp)
         } else {
+            tvSeasonsHeader.visibility = View.GONE
+            rvSeasons.visibility = View.GONE
             tvEpisodesHeader.visibility = View.GONE
             rvEpisodes.visibility = View.GONE
         }
+    }
+
+    private fun selectSeason(seasonNum: Int, preferredEpisode: Episode?) {
+        val seasonEps = episodesBySeason[seasonNum].orEmpty()
+        if (seasonEps.isEmpty()) return
+        selectedSeason = seasonNum
+        (rvSeasons.adapter as? SeasonAdapter)?.setSelected(seasonNum)
+
+        val seasonLabel = if (seasonNum == 0) "Specials" else "Season $seasonNum"
+        tvEpisodesHeader.text = "$seasonLabel — ${seasonEps.size} episodes"
+
+        val epAdapter = EpisodeAdapter(seasonEps) { ep ->
+            selectEpisode(ep)
+        }
+        rvEpisodes.adapter = epAdapter
+        val target = preferredEpisode?.takeIf { p -> seasonEps.any { it.id == p.id } } ?: seasonEps.first()
+        selectEpisode(target)
     }
 
     private fun selectEpisode(ep: Episode) {
         selectedVideoId = ep.id
         selectedSeason = ep.season
         selectedEpisode = ep.episode
-        selectedLabel = "S${ep.season}E${ep.episode} • ${ep.title}"
+        selectedLabel = if (ep.season == 0) "Special E${ep.episode} • ${ep.title}" else "S${ep.season}E${ep.episode} • ${ep.title}"
         (rvEpisodes.adapter as? EpisodeAdapter)?.setSelected(ep.id)
         loadStreamsForSelected()
     }
@@ -199,9 +247,9 @@ class DetailActivity : AppCompatActivity() {
     private fun loadStreamsForSelected() {
         progress.visibility = View.VISIBLE
         tvStreamsHeader.text = if (selectedLabel.isNotBlank()) {
-            "Streams for $selectedLabel (sorted for smooth 1080p HW decode)"
+            "Streams for $selectedLabel (HTTP + in-app P2P, sorted for 1080p HW)"
         } else {
-            "Streams (sorted for smooth 1080p HW decode)"
+            "Streams (HTTP + in-app P2P, sorted for 1080p HW)"
         }
 
         scope.launch {
@@ -227,15 +275,16 @@ class DetailActivity : AppCompatActivity() {
     }
 
     private fun onStreamClicked(stream: StreamItem) {
+        val allSubs = ArrayList<SubtitleItem>().apply {
+            addAll(stream.subtitles)
+            addAll(addonSubs)
+        }
+        val startMs = StremflixApp.db.getProgress(meta.id)
+            ?.takeIf { it.videoId == selectedVideoId }
+            ?.positionMs ?: 0L
+
         when {
             !stream.url.isNullOrBlank() -> {
-                val allSubs = ArrayList<SubtitleItem>().apply {
-                    addAll(stream.subtitles)
-                    addAll(addonSubs)
-                }
-                val startMs = StremflixApp.db.getProgress(meta.id)
-                    ?.takeIf { it.videoId == selectedVideoId }
-                    ?.positionMs ?: 0L
                 PlayerActivity.launch(
                     context = this,
                     url = stream.url,
@@ -253,30 +302,36 @@ class DetailActivity : AppCompatActivity() {
                     bingeGroup = stream.bingeGroup
                 )
             }
+            !stream.infoHash.isNullOrBlank() -> {
+                val magnet = TorrentEngine.buildMagnet(
+                    infoHash = stream.infoHash,
+                    name = stream.displayTitle,
+                    sources = stream.sources
+                )
+                PlayerActivity.launch(
+                    context = this,
+                    url = magnet,
+                    title = meta.name,
+                    subtitle = listOf(selectedLabel, stream.badge).filter { it.isNotBlank() }.joinToString("  •  "),
+                    mediaId = meta.id,
+                    videoId = selectedVideoId,
+                    type = meta.type,
+                    poster = meta.poster,
+                    season = selectedSeason,
+                    episode = selectedEpisode,
+                    startMs = startMs,
+                    subtitles = allSubs,
+                    bingeGroup = stream.bingeGroup,
+                    magnetUri = magnet,
+                    fileIdx = stream.fileIdx
+                )
+            }
             !stream.externalUrl.isNullOrBlank() -> {
                 runCatching {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(stream.externalUrl)))
                 }.onFailure {
                     Toast.makeText(this, "No app can open this external URL", Toast.LENGTH_SHORT).show()
                 }
-            }
-            !stream.infoHash.isNullOrBlank() -> {
-                val magnet = "magnet:?xt=urn:btih:${stream.infoHash}"
-                AlertDialog.Builder(this)
-                    .setTitle("Torrent Stream (1 GB RAM Notice)")
-                    .setMessage(
-                        "Direct P2P torrenting is disabled inside Stremflix TV Lite to keep playback silky-smooth on 1 GB RAM / Cortex-A55 boxes.\n\n" +
-                            "Use an HTTP/Debrid addon for best smoothness, or hand off this magnet link to an external torrent app."
-                    )
-                    .setPositiveButton("Open Magnet") { _, _ ->
-                        runCatching {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(magnet)))
-                        }.onFailure {
-                            Toast.makeText(this, "No external torrent handler installed", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
             }
         }
     }
