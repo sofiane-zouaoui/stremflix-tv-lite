@@ -38,6 +38,7 @@
         <TextView android:id="@+id/tab_home" style="@style/TvSidebarItem" android:text="Home" />
         <TextView android:id="@+id/tab_discover" style="@style/TvSidebarItem" android:text="Discover" />
         <TextView android:id="@+id/tab_library" style="@style/TvSidebarItem" android:text="Library" />
+        <TextView android:id="@+id/tab_local" style="@style/TvSidebarItem" android:text="Local Videos" />
         <TextView android:id="@+id/tab_play_url" style="@style/TvSidebarItem" android:text="Play URL / P2P" />
         <TextView android:id="@+id/tab_addons" style="@style/TvSidebarItem" android:text="Addons" />
 

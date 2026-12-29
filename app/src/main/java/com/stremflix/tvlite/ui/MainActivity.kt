@@ -281,6 +281,9 @@ class MainActivity : AppCompatActivity() {
         tabPlayUrl.setOnClickListener { UiHelpers.showPlayUrlDialog(this) }
         tabAddons.setOnClickListener { startActivity(Intent(this, AddonsActivity::class.java)) }
         tabSettings.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
+        findViewById<TextView>(R.id.tab_local).setOnClickListener {
+            startActivity(Intent(this, LocalVideosActivity::class.java))
+        }
 
         btnSearchGo.setOnClickListener { runSearch() }
         etSearch.setOnEditorActionListener { _, actionId, _ ->
