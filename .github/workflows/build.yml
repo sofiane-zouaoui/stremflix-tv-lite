@@ -1,5 +1,7 @@
 name: Build APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -13,7 +15,12 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: gradle assembleRelease
-      - uses: actions/upload-artifact@v4
-        with:
-          name: stremflix-apk
-          path: app/build/outputs/apk/release/*.apk
+      - name: Save APK in releases folder
+        run: |
+          cp app/build/outputs/apk/release/*.apk releases/stremflix-tv-lite-v1.2.0-local.apk
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -f releases/stremflix-tv-lite-v1.2.0-local.apk
+          git diff --cached --quiet || git commit -m "Add APK with Local Videos"
+          git pull --rebase
+          git push
