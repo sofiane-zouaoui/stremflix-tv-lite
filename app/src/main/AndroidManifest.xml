@@ -7,6 +7,8 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <!-- Needed to scan USB drives on Android 11+ TV boxes -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
     <!-- Android TV optional so APK works on TV boxes, sticks, and regular Android devices -->
     <uses-feature
@@ -19,6 +21,7 @@
     <application
         android:name=".StremflixApp"
         android:allowBackup="true"
+        android:requestLegacyExternalStorage="true"
         android:banner="@drawable/tv_banner"
         android:hardwareAccelerated="true"
         android:icon="@drawable/app_icon"
@@ -60,6 +63,11 @@
 
         <activity
             android:name=".ui.SettingsActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
+            android:name=".ui.LocalVideosActivity"
             android:exported="false"
             android:screenOrientation="landscape" />
 

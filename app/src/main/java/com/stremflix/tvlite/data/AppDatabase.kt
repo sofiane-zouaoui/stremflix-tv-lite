@@ -182,7 +182,7 @@ class AppDatabase(context: Context) :
     fun getContinueWatching(limit: Int = 20): List<WatchProgress> {
         val out = mutableListOf<WatchProgress>()
         readableDatabase.rawQuery(
-            "SELECT * FROM watch_progress ORDER BY updated_at DESC LIMIT ?",
+            "SELECT * FROM watch_progress WHERE type != 'local' ORDER BY updated_at DESC LIMIT ?",
             arrayOf(limit.toString())
         ).use { c ->
             while (c.moveToNext()) {
