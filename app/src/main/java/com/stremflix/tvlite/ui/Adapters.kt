@@ -28,7 +28,9 @@ data class HomeRow(
 class HomeRowAdapter(
     private val onMetaClick: (MetaItem) -> Unit,
     private val onProgressClick: (WatchProgress) -> Unit,
-    private val onProgressLongClick: (WatchProgress) -> Unit
+    private val onProgressLongClick: (WatchProgress) -> Unit,
+    private val onMetaFocus: ((MetaItem) -> Unit)? = null,
+    private val onProgressFocus: ((WatchProgress) -> Unit)? = null
 ) : RecyclerView.Adapter<HomeRowAdapter.VH>() {
 
     private val rows = mutableListOf<HomeRow>()
@@ -68,9 +70,9 @@ class HomeRowAdapter(
             holder.recycler.setItemViewCacheSize(4) // Fewer GPU textures on Mali-G31 MP1
         }
         if (row.isContinueWatching) {
-            holder.recycler.adapter = ProgressCardAdapter(row.progressItems, onProgressClick, onProgressLongClick)
+            holder.recycler.adapter = ProgressCardAdapter(row.progressItems, onProgressClick, onProgressLongClick, onProgressFocus)
         } else {
-            holder.recycler.adapter = PosterCardAdapter(row.items, onMetaClick)
+            holder.recycler.adapter = PosterCardAdapter(row.items, onMetaClick, onMetaFocus)
         }
     }
 
@@ -82,7 +84,8 @@ class HomeRowAdapter(
 
 class PosterCardAdapter(
     private val items: List<MetaItem>,
-    private val onClick: (MetaItem) -> Unit
+    private val onClick: (MetaItem) -> Unit,
+    private val onFocus: ((MetaItem) -> Unit)? = null
 ) : RecyclerView.Adapter<PosterCardAdapter.VH>() {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -99,6 +102,9 @@ class PosterCardAdapter(
         holder.progress.visibility = View.GONE
         StremflixApp.imageLoader.load(item.poster, holder.poster, 180, 270)
         holder.itemView.setOnClickListener { onClick(item) }
+        holder.itemView.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) onFocus?.invoke(item)
+        }
     }
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
@@ -112,7 +118,8 @@ class PosterCardAdapter(
 class ProgressCardAdapter(
     private val items: List<WatchProgress>,
     private val onClick: (WatchProgress) -> Unit,
-    private val onLongClick: (WatchProgress) -> Unit
+    private val onLongClick: (WatchProgress) -> Unit,
+    private val onFocus: ((WatchProgress) -> Unit)? = null
 ) : RecyclerView.Adapter<PosterCardAdapter.VH>() {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PosterCardAdapter.VH {
@@ -134,6 +141,9 @@ class ProgressCardAdapter(
         holder.itemView.setOnLongClickListener {
             onLongClick(wp)
             true
+        }
+        holder.itemView.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) onFocus?.invoke(wp)
         }
     }
 }

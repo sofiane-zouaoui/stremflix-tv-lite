@@ -100,6 +100,18 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("torrent_auto_delete", true)
         set(value) = sp.edit().putBoolean("torrent_auto_delete", value).apply()
 
+    var autoPlayNext: Boolean
+        get() = sp.getBoolean("auto_play_next", true)
+        set(value) = sp.edit().putBoolean("auto_play_next", value).apply()
+
+    var subtitleSizeSp: Float
+        get() = sp.getFloat("subtitle_size_sp", 22f)
+        set(value) = sp.edit().putFloat("subtitle_size_sp", value.coerceIn(14f, 36f)).apply()
+
+    var preferredLang: String
+        get() = sp.getString("preferred_lang", "") ?: ""
+        set(value) = sp.edit().putString("preferred_lang", value.trim().lowercase()).apply()
+
     fun clearStremioSession() {
         sp.edit()
             .remove("stremio_auth_key")

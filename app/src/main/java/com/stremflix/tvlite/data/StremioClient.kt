@@ -92,13 +92,30 @@ class StremioClient(private val userAgentProvider: () -> String) {
                 val cType = c.optString("type")
                 val cId = c.optString("id")
                 val cName = c.optString("name").ifBlank { "$cType - $cId" }
-                val supportsSearch = c.optJSONArray("extra")?.let { extras ->
-                    (0 until extras.length()).any { j ->
-                        extras.optJSONObject(j)?.optString("name") == "search"
+                var supportsSearch = false
+                val genres = mutableListOf<String>()
+                c.optJSONArray("extra")?.let { extras ->
+                    for (j in 0 until extras.length()) {
+                        val ex = extras.optJSONObject(j) ?: continue
+                        when (ex.optString("name")) {
+                            "search" -> supportsSearch = true
+                            "genre" -> ex.optJSONArray("options")?.let { opts ->
+                                for (k in 0 until opts.length()) {
+                                    opts.optString(k).takeIf { it.isNotBlank() }?.let(genres::add)
+                                }
+                            }
+                        }
                     }
-                } ?: false
+                }
+                if (genres.isEmpty()) {
+                    c.optJSONArray("genres")?.let { gArr ->
+                        for (k in 0 until gArr.length()) {
+                            gArr.optString(k).takeIf { it.isNotBlank() }?.let(genres::add)
+                        }
+                    }
+                }
                 if (cType.isNotBlank() && cId.isNotBlank()) {
-                    catalogs.add(CatalogDef(cType, cId, cName, supportsSearch))
+                    catalogs.add(CatalogDef(cType, cId, cName, supportsSearch, genres))
                 }
             }
         }
@@ -123,11 +140,22 @@ class StremioClient(private val userAgentProvider: () -> String) {
         return System.currentTimeMillis() - t0
     }
 
-    fun fetchCatalog(addon: AddonManifest, catalog: CatalogDef, searchQuery: String? = null): List<MetaItem> {
+    fun fetchCatalog(
+        addon: AddonManifest,
+        catalog: CatalogDef,
+        searchQuery: String? = null,
+        genre: String? = null,
+        skip: Int = 0
+    ): List<MetaItem> {
         val encodedType = encodePath(catalog.type)
         val encodedId = encodePath(catalog.id)
-        val url = if (!searchQuery.isNullOrBlank()) {
-            "${addon.baseUrl}/catalog/$encodedType/$encodedId/search=${encodePath(searchQuery)}.json"
+        val extras = mutableListOf<String>()
+        if (!searchQuery.isNullOrBlank()) extras.add("search=${encodePath(searchQuery)}")
+        if (!genre.isNullOrBlank() && !genre.equals("All", true)) extras.add("genre=${encodePath(genre)}")
+        if (skip > 0) extras.add("skip=$skip")
+
+        val url = if (extras.isNotEmpty()) {
+            "${addon.baseUrl}/catalog/$encodedType/$encodedId/${extras.joinToString("&")}.json"
         } else {
             "${addon.baseUrl}/catalog/$encodedType/$encodedId.json"
         }

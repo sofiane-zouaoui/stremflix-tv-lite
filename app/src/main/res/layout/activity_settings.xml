@@ -61,6 +61,9 @@
         <TextView android:id="@+id/setting_tunneling" style="@style/TvSettingRow" />
         <TextView android:id="@+id/setting_torrent_profile" style="@style/TvSettingRow" />
         <TextView android:id="@+id/setting_torrent_autodelete" style="@style/TvSettingRow" />
+        <TextView android:id="@+id/setting_autoplay_next" style="@style/TvSettingRow" />
+        <TextView android:id="@+id/setting_subtitle_size" style="@style/TvSettingRow" />
+        <TextView android:id="@+id/setting_preferred_lang" style="@style/TvSettingRow" />
         <TextView android:id="@+id/setting_skip" style="@style/TvSettingRow" />
         <TextView android:id="@+id/setting_stats_default" style="@style/TvSettingRow" />
         <TextView android:id="@+id/setting_clear_cache" style="@style/TvSettingRow" />

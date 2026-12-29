@@ -6,7 +6,8 @@ data class CatalogDef(
     val type: String,
     val id: String,
     val name: String,
-    val supportsSearch: Boolean = false
+    val supportsSearch: Boolean = false,
+    val genres: List<String> = emptyList()
 ) : Serializable
 
 data class AddonManifest(

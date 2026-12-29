@@ -282,6 +282,9 @@ class DetailActivity : AppCompatActivity() {
         val startMs = StremflixApp.db.getProgress(meta.id)
             ?.takeIf { it.videoId == selectedVideoId }
             ?.positionMs ?: 0L
+        val orderedEps = episodesBySeason.values.flatten()
+        val curIdx = orderedEps.indexOfFirst { it.id == selectedVideoId }
+        val nextEp = if (curIdx >= 0 && curIdx + 1 < orderedEps.size) orderedEps[curIdx + 1] else null
 
         when {
             !stream.url.isNullOrBlank() -> {
@@ -299,7 +302,11 @@ class DetailActivity : AppCompatActivity() {
                     startMs = startMs,
                     subtitles = allSubs,
                     headers = HashMap(stream.headers),
-                    bingeGroup = stream.bingeGroup
+                    bingeGroup = stream.bingeGroup,
+                    nextVideoId = nextEp?.id,
+                    nextSeason = nextEp?.season ?: 0,
+                    nextEpisode = nextEp?.episode ?: 0,
+                    nextTitle = nextEp?.title
                 )
             }
             !stream.infoHash.isNullOrBlank() -> {
@@ -323,7 +330,11 @@ class DetailActivity : AppCompatActivity() {
                     subtitles = allSubs,
                     bingeGroup = stream.bingeGroup,
                     magnetUri = magnet,
-                    fileIdx = stream.fileIdx
+                    fileIdx = stream.fileIdx,
+                    nextVideoId = nextEp?.id,
+                    nextSeason = nextEp?.season ?: 0,
+                    nextEpisode = nextEp?.episode ?: 0,
+                    nextTitle = nextEp?.title
                 )
             }
             !stream.externalUrl.isNullOrBlank() -> {

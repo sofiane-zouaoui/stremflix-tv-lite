@@ -11,8 +11,8 @@ android {
         applicationId = "com.stremflix.tvlite"
         minSdk = 23
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
 
         // Optimize resource footprint for low-RAM TV devices
         resourceConfigurations += listOf("en")

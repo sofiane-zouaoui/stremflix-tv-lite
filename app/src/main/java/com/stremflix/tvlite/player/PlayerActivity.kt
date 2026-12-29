@@ -88,6 +88,10 @@ class PlayerActivity : AppCompatActivity() {
         const val EXTRA_BINGE_GROUP = "extra_binge_group"
         const val EXTRA_MAGNET = "extra_magnet"
         const val EXTRA_FILE_IDX = "extra_file_idx"
+        const val EXTRA_NEXT_VIDEO_ID = "extra_next_video_id"
+        const val EXTRA_NEXT_SEASON = "extra_next_season"
+        const val EXTRA_NEXT_EPISODE = "extra_next_episode"
+        const val EXTRA_NEXT_TITLE = "extra_next_title"
 
         private const val OVERLAY_TIMEOUT_MS = 3500L
         private const val PROGRESS_SAVE_INTERVAL_MS = 10_000L
@@ -108,7 +112,11 @@ class PlayerActivity : AppCompatActivity() {
             headers: HashMap<String, String> = hashMapOf(),
             bingeGroup: String? = null,
             magnetUri: String? = null,
-            fileIdx: Int? = null
+            fileIdx: Int? = null,
+            nextVideoId: String? = null,
+            nextSeason: Int = 0,
+            nextEpisode: Int = 0,
+            nextTitle: String? = null
         ) {
             val intent = Intent(context, PlayerActivity::class.java).apply {
                 putExtra(EXTRA_URL, url)
@@ -126,6 +134,12 @@ class PlayerActivity : AppCompatActivity() {
                 putExtra(EXTRA_BINGE_GROUP, bingeGroup)
                 putExtra(EXTRA_MAGNET, magnetUri)
                 if (fileIdx != null) putExtra(EXTRA_FILE_IDX, fileIdx)
+                if (!nextVideoId.isNullOrBlank()) {
+                    putExtra(EXTRA_NEXT_VIDEO_ID, nextVideoId)
+                    putExtra(EXTRA_NEXT_SEASON, nextSeason)
+                    putExtra(EXTRA_NEXT_EPISODE, nextEpisode)
+                    putExtra(EXTRA_NEXT_TITLE, nextTitle)
+                }
             }
             context.startActivity(intent)
         }
@@ -174,6 +188,11 @@ class PlayerActivity : AppCompatActivity() {
     private var episodeNum = 0
     private var startPositionMs = 0L
     private var bingeGroup: String? = null
+    private var nextVideoId: String = ""
+    private var nextSeason: Int = 0
+    private var nextEpisode: Int = 0
+    private var nextTitle: String = ""
+    private var nextAutoTriggered = false
     private var extraSubtitles: List<SubtitleItem> = emptyList()
     private var extraHeaders: Map<String, String> = emptyMap()
 
@@ -299,6 +318,10 @@ class PlayerActivity : AppCompatActivity() {
         episodeNum = intent.getIntExtra(EXTRA_EPISODE, 0)
         startPositionMs = intent.getLongExtra(EXTRA_START_MS, 0L)
         bingeGroup = intent.getStringExtra(EXTRA_BINGE_GROUP)
+        nextVideoId = intent.getStringExtra(EXTRA_NEXT_VIDEO_ID).orEmpty()
+        nextSeason = intent.getIntExtra(EXTRA_NEXT_SEASON, 0)
+        nextEpisode = intent.getIntExtra(EXTRA_NEXT_EPISODE, 0)
+        nextTitle = intent.getStringExtra(EXTRA_NEXT_TITLE).orEmpty()
         extraSubtitles = (intent.getSerializableExtra(EXTRA_SUBTITLES) as? List<SubtitleItem>) ?: emptyList()
         extraHeaders = (intent.getSerializableExtra(EXTRA_HEADERS) as? Map<String, String>) ?: emptyMap()
     }
@@ -309,6 +332,7 @@ class PlayerActivity : AppCompatActivity() {
         loadingSpinner = findViewById(R.id.player_loading)
         p2pStatusView = findViewById(R.id.player_p2p_status)
         subtitleText = findViewById(R.id.player_subtitle_text)
+        subtitleText.textSize = StremflixApp.prefs.subtitleSizeSp
         statsHud = findViewById(R.id.player_stats_hud)
         overlayRoot = findViewById(R.id.player_overlay)
         tvTitle = findViewById(R.id.player_title)
@@ -484,14 +508,18 @@ class PlayerActivity : AppCompatActivity() {
             CodecPref.H264_FIRST -> arrayOf(MimeTypes.VIDEO_H264, MimeTypes.VIDEO_H265)
             CodecPref.BALANCED -> arrayOf(MimeTypes.VIDEO_H265, MimeTypes.VIDEO_H264)
         }
-        selector.parameters = selector.buildUponParameters()
+        val paramsBuilder = selector.buildUponParameters()
             .setMaxVideoSize(1920, 1080)
             .setTunnelingEnabled(prefs.tunnelingEnabled)
             .setAllowVideoMixedMimeTypeAdaptiveness(false)
             .setAllowVideoNonSeamlessAdaptiveness(false)
             .setForceHighestSupportedBitrate(false)
             .setPreferredVideoMimeTypes(*preferredMimes)
-            .build()
+        if (prefs.preferredLang.isNotBlank()) {
+            paramsBuilder.setPreferredAudioLanguage(prefs.preferredLang)
+            paramsBuilder.setPreferredTextLanguage(prefs.preferredLang)
+        }
+        selector.parameters = paramsBuilder.build()
         trackSelector = selector
 
         // 3. RAM-capped anti-stutter buffer (hard cap 12/24/36 MB — never starves 1 GB OS!)
@@ -591,7 +619,12 @@ class PlayerActivity : AppCompatActivity() {
             updatePlayPauseLabel()
             if (state == Player.STATE_ENDED) {
                 saveProgressAsync(lastKnownDurMs, lastKnownDurMs)
-                showOverlay(focusPlay = true)
+                if (StremflixApp.prefs.autoPlayNext && nextVideoId.isNotBlank() && !nextAutoTriggered) {
+                    nextAutoTriggered = true
+                    tryAutoPlayNextEpisode()
+                } else {
+                    showOverlay(focusPlay = true)
+                }
             }
         }
 
@@ -639,6 +672,63 @@ class PlayerActivity : AppCompatActivity() {
                 .setPositiveButton("Close") { _, _ -> finish() }
                 .setCancelable(false)
                 .show()
+        }
+    }
+
+    private fun tryAutoPlayNextEpisode() {
+        loadingBox.visibility = View.VISIBLE
+        p2pStatusView.visibility = View.VISIBLE
+        p2pStatusView.text = "Loading next episode (S${nextSeason}E${nextEpisode})…"
+        bgScope.launch {
+            val nextPick = runCatching {
+                val addons = StremflixApp.db.getAddons()
+                val raw = StremflixApp.client.fetchStreams(addons, mediaType, nextVideoId)
+                val subs = StremflixApp.client.fetchSubtitles(addons, mediaType, nextVideoId)
+                val scored = StreamScorer.scoreAndSort(raw, StremflixApp.prefs.codecPref, CodecInspector.getReport())
+                val sameBinge = if (!bingeGroup.isNullOrBlank()) {
+                    scored.firstOrNull { it.bingeGroup == bingeGroup && (!it.url.isNullOrBlank() || !it.infoHash.isNullOrBlank()) }
+                } else null
+                val chosen = sameBinge ?: scored.firstOrNull { !it.url.isNullOrBlank() || !it.infoHash.isNullOrBlank() }
+                chosen?.let { it to subs }
+            }.getOrNull()
+
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                if (nextPick == null) {
+                    p2pStatusView.visibility = View.GONE
+                    loadingBox.visibility = View.GONE
+                    Toast.makeText(this@PlayerActivity, "No stream found for next episode", Toast.LENGTH_SHORT).show()
+                    showOverlay(focusPlay = true)
+                    return@post
+                }
+                val (stream, addonSubs) = nextPick
+                val allSubs = ArrayList<SubtitleItem>().apply {
+                    addAll(stream.subtitles)
+                    addAll(addonSubs)
+                }
+                val nextLabel = "S${nextSeason}E${nextEpisode} • $nextTitle"
+                val url = stream.url ?: TorrentEngine.buildMagnet(stream.infoHash.orEmpty(), stream.displayTitle, stream.sources)
+                val magnet = if (stream.url.isNullOrBlank() && !stream.infoHash.isNullOrBlank()) url else null
+                launch(
+                    context = this@PlayerActivity,
+                    url = url,
+                    title = titleText,
+                    subtitle = listOf(nextLabel, stream.badge).filter { it.isNotBlank() }.joinToString("  •  "),
+                    mediaId = mediaId,
+                    videoId = nextVideoId,
+                    type = mediaType,
+                    poster = posterUrl,
+                    season = nextSeason,
+                    episode = nextEpisode,
+                    startMs = 0L,
+                    subtitles = allSubs,
+                    headers = HashMap(stream.headers),
+                    bingeGroup = stream.bingeGroup,
+                    magnetUri = magnet,
+                    fileIdx = stream.fileIdx
+                )
+                finish()
+            }
         }
     }
 

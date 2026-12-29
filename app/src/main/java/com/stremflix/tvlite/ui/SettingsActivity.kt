@@ -35,6 +35,9 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var rowTunneling: TextView
     private lateinit var rowTorrentProfile: TextView
     private lateinit var rowTorrentAutoDelete: TextView
+    private lateinit var rowAutoPlayNext: TextView
+    private lateinit var rowSubtitleSize: TextView
+    private lateinit var rowPreferredLang: TextView
     private lateinit var rowSkip: TextView
     private lateinit var rowStats: TextView
     private lateinit var rowCache: TextView
@@ -54,6 +57,9 @@ class SettingsActivity : AppCompatActivity() {
         rowTunneling = findViewById(R.id.setting_tunneling)
         rowTorrentProfile = findViewById(R.id.setting_torrent_profile)
         rowTorrentAutoDelete = findViewById(R.id.setting_torrent_autodelete)
+        rowAutoPlayNext = findViewById(R.id.setting_autoplay_next)
+        rowSubtitleSize = findViewById(R.id.setting_subtitle_size)
+        rowPreferredLang = findViewById(R.id.setting_preferred_lang)
         rowSkip = findViewById(R.id.setting_skip)
         rowStats = findViewById(R.id.setting_stats_default)
         rowCache = findViewById(R.id.setting_clear_cache)
@@ -164,6 +170,39 @@ class SettingsActivity : AppCompatActivity() {
             refresh()
         }
 
+        rowAutoPlayNext.setOnClickListener {
+            prefs.autoPlayNext = !prefs.autoPlayNext
+            refresh()
+        }
+
+        rowSubtitleSize.setOnClickListener {
+            val sizes = floatArrayOf(18f, 22f, 26f, 30f)
+            val labels = arrayOf("Small (18sp)", "Medium (22sp)", "Large (26sp)", "XL (30sp)")
+            val cur = sizes.indexOfFirst { kotlin.math.abs(it - prefs.subtitleSizeSp) < 1f }.coerceAtLeast(1)
+            AlertDialog.Builder(this)
+                .setTitle("Subtitle Text Size")
+                .setSingleChoiceItems(labels, cur) { d, idx ->
+                    prefs.subtitleSizeSp = sizes[idx]
+                    refresh()
+                    d.dismiss()
+                }
+                .show()
+        }
+
+        rowPreferredLang.setOnClickListener {
+            val codes = arrayOf("", "en", "fr", "ar", "es")
+            val labels = arrayOf("Auto (Stream Default)", "English (en)", "French (fr)", "Arabic (ar)", "Spanish (es)")
+            val cur = codes.indexOf(prefs.preferredLang).coerceAtLeast(0)
+            AlertDialog.Builder(this)
+                .setTitle("Preferred Audio / Subtitle Language")
+                .setSingleChoiceItems(labels, cur) { d, idx ->
+                    prefs.preferredLang = codes[idx]
+                    refresh()
+                    d.dismiss()
+                }
+                .show()
+        }
+
         rowSkip.setOnClickListener {
             val steps = intArrayOf(10, 15, 30)
             val idx = steps.indexOf(prefs.skipSeconds).coerceAtLeast(0)
@@ -188,6 +227,7 @@ class SettingsActivity : AppCompatActivity() {
         val report = CodecInspector.getReport()
         val info = buildString {
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}  •  Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine("Player: AndroidX Media3 ExoPlayer 1.5.1 (proven smooth on A55)")
             appendLine("GPU Profile: Mali-G31 MP1 Tuned (Opaque Overlay • 0 Overdraw • No Shadows • 8 MB RGB_565)")
             appendLine("P2P Engine: Built-in libtorrent4j (${prefs.torrentProfile.maxPeers} peers max • Upload cap ${prefs.torrentProfile.uploadLimitBps / 1024} KB/s)")
             appendLine("Memory: ${UiHelpers.ramSummary(this@SettingsActivity)}")
@@ -211,6 +251,9 @@ class SettingsActivity : AppCompatActivity() {
         rowTunneling.text = "Hardware Tunneling (Experimental):  ${if (prefs.tunnelingEnabled) "ON" else "OFF"}"
         rowTorrentProfile.text = "P2P Torrent Profile:  ${prefs.torrentProfile.label}"
         rowTorrentAutoDelete.text = "Auto-Delete Torrent Cache on Exit:  ${if (prefs.torrentAutoDelete) "ON (Protects eMMC)" else "OFF"}"
+        rowAutoPlayNext.text = "Auto-Play Next Episode (bingeGroup):  ${if (prefs.autoPlayNext) "ON" else "OFF"}"
+        rowSubtitleSize.text = "Subtitle Text Size:  ${prefs.subtitleSizeSp.toInt()}sp"
+        rowPreferredLang.text = "Preferred Audio / Subtitle Language:  ${prefs.preferredLang.ifBlank { "Auto" }}"
         rowSkip.text = "D-Pad Seek Step:  ${prefs.skipSeconds} seconds"
         rowStats.text = "Show Live Codec/RAM HUD by Default:  ${if (prefs.showStatsByDefault) "ON" else "OFF"}"
         rowCache.text = "Clear Poster Cache  (${StremflixApp.imageLoader.cacheSizeKb()} KB used)"

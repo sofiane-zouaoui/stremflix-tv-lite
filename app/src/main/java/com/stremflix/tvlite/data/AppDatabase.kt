@@ -298,6 +298,7 @@ class AppDatabase(context: Context) :
                     .put("id", cat.id)
                     .put("name", cat.name)
                     .put("search", cat.supportsSearch)
+                    .put("genres", JSONArray(cat.genres))
             )
         }
         return arr.toString()
@@ -308,12 +309,19 @@ class AppDatabase(context: Context) :
         val out = mutableListOf<CatalogDef>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
+            val genresArr = o.optJSONArray("genres")
+            val genres = if (genresArr != null) {
+                (0 until genresArr.length()).mapNotNull { g ->
+                    genresArr.optString(g).takeIf { it.isNotBlank() }
+                }
+            } else emptyList()
             out.add(
                 CatalogDef(
                     type = o.optString("type"),
                     id = o.optString("id"),
                     name = o.optString("name"),
-                    supportsSearch = o.optBoolean("search", false)
+                    supportsSearch = o.optBoolean("search", false),
+                    genres = genres
                 )
             )
         }
